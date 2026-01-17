@@ -1,0 +1,228 @@
+// Main entry point for ichimatsu.vim
+
+import type { Denops, Entrypoint } from "@denops/std";
+import { closeFile, getVisibleLines, openFile } from "./buffer.ts";
+import { parse } from "./parser.ts";
+import { renderTable } from "./renderer.ts";
+import type { BufferState } from "./types.ts";
+import * as logger from "./logger.ts";
+
+// State management
+const bufferStates = new Map<number, BufferState>();
+
+export const main: Entrypoint = (denops: Denops) => {
+  denops.dispatcher = {
+    /**
+     * Initialize plugin with config
+     */
+    init(config: unknown): void {
+      const cfg = config as Record<string, unknown>;
+
+      // Set log file if provided
+      if (cfg.logFile && typeof cfg.logFile === "string") {
+        logger.setLogFile(cfg.logFile);
+        logger.info("ichimatsu.vim initialized", { config: cfg });
+      }
+    },
+
+    /**
+     * Enable CSV view for buffer
+     */
+    async enable(
+      bufnr: unknown,
+      filepath: unknown,
+    ): Promise<{ lines: string[]; totalLines: number }> {
+      const bufNum = bufnr as number;
+      const path = filepath as string;
+
+      logger.info("Enable CSV view", { bufnr: bufNum, filepath: path });
+
+      try {
+        // Open file and build index
+        logger.debug("Opening file", { path });
+        const state = await openFile(path);
+        logger.debug("File opened", {
+          totalLines: state.totalLines,
+          fileSize: state.fileSize,
+        });
+        bufferStates.set(bufNum, state);
+
+        // Get visible lines
+        const winId = await denops.call("win_getid") as number;
+        const winInfo = await denops.call("getwininfo", winId) as Array<{
+          topline?: number;
+          botline?: number;
+          height?: number;
+        }>;
+        const topline = winInfo[0]?.topline ?? 1;
+        const botline = winInfo[0]?.botline ?? 50;
+        const height = winInfo[0]?.height ?? 50;
+
+        logger.debug("Window info", { topline, botline, height });
+
+        const result = await getVisibleLines(state, {
+          topline,
+          botline,
+          height,
+        });
+
+        logger.debug("Read lines", { count: result.lines.length });
+
+        // Parse and render
+        const parseResult = parse(result.lines);
+        logger.debug("Parsed data", {
+          delimiter: parseResult.delimiter,
+          rows: parseResult.data.length,
+          warnings: parseResult.warnings,
+        });
+
+        const renderResult = renderTable(parseResult.data);
+        logger.debug("Rendered table", {
+          lines: renderResult.lines.length,
+          columnWidths: renderResult.columnWidths,
+        });
+
+        logger.info("CSV view enabled successfully");
+        return {
+          lines: renderResult.lines,
+          totalLines: state.totalLines,
+        };
+      } catch (e) {
+        logger.error("Failed to enable CSV view", { error: String(e) });
+        throw new Error(`Failed to enable CSV view: ${e}`);
+      }
+    },
+
+    /**
+     * Disable CSV view for buffer
+     */
+    disable(bufnr: unknown): void {
+      const bufNum = bufnr as number;
+      logger.info("Disable CSV view", { bufnr: bufNum });
+
+      const state = bufferStates.get(bufNum);
+
+      if (state) {
+        closeFile(state);
+        bufferStates.delete(bufNum);
+        logger.debug("Buffer state cleaned up");
+      }
+    },
+
+    /**
+     * Redraw CSV view
+     */
+    async redraw(bufnr: unknown): Promise<string[]> {
+      const bufNum = bufnr as number;
+      logger.debug("Redraw CSV view", { bufnr: bufNum });
+
+      const state = bufferStates.get(bufNum);
+
+      if (!state) {
+        logger.error("CSV view not enabled for buffer", { bufnr: bufNum });
+        throw new Error("CSV view not enabled for this buffer");
+      }
+
+      try {
+        // Get visible lines
+        const winId = await denops.call("win_getid") as number;
+        const winInfo = await denops.call("getwininfo", winId) as Array<{
+          topline?: number;
+          botline?: number;
+          height?: number;
+        }>;
+        const topline = winInfo[0]?.topline ?? 1;
+        const botline = winInfo[0]?.botline ?? 50;
+        const height = winInfo[0]?.height ?? 50;
+
+        logger.debug("Redraw window info", { topline, botline, height });
+
+        const result = await getVisibleLines(state, {
+          topline,
+          botline,
+          height,
+        });
+
+        logger.debug("Redraw read lines", { count: result.lines.length });
+
+        // Parse and render
+        const parseResult = parse(result.lines);
+        const renderResult = renderTable(parseResult.data);
+
+        logger.debug("Redraw complete", { lines: renderResult.lines.length });
+        return renderResult.lines;
+      } catch (e) {
+        logger.error("Failed to redraw CSV view", { error: String(e) });
+        throw new Error(`Failed to redraw CSV view: ${e}`);
+      }
+    },
+
+    /**
+     * Redraw specific range
+     */
+    async redrawRange(
+      bufnr: unknown,
+      topline: unknown,
+      botline: unknown,
+    ): Promise<{ lines: string[]; startLine: number }> {
+      const bufNum = bufnr as number;
+      const top = topline as number;
+      const bot = botline as number;
+
+      logger.debug("Redraw range", {
+        bufnr: bufNum,
+        topline: top,
+        botline: bot,
+      });
+
+      const state = bufferStates.get(bufNum);
+
+      if (!state) {
+        throw new Error("CSV view not enabled for this buffer");
+      }
+
+      const result = await getVisibleLines(state, {
+        topline: top,
+        botline: bot,
+        height: bot - top + 1,
+      });
+
+      logger.debug("Read lines for range", { count: result.lines.length });
+
+      const parseResult = parse(result.lines);
+      const renderResult = renderTable(parseResult.data);
+
+      return {
+        lines: renderResult.lines,
+        startLine: top,
+      };
+    },
+
+    /**
+     * Get buffer info
+     */
+    info(bufnr: unknown): Record<string, unknown> {
+      const bufNum = bufnr as number;
+      const state = bufferStates.get(bufNum);
+
+      if (!state) {
+        return { enabled: false };
+      }
+
+      return {
+        enabled: true,
+        filepath: state.filepath,
+        totalLines: state.totalLines,
+        fileSize: state.fileSize,
+        encoding: state.encoding,
+      };
+    },
+
+    /**
+     * Get log file path
+     */
+    debugGetLogFile(): string | null {
+      return logger.getLogFile();
+    },
+  };
+};
