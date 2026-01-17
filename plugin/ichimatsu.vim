@@ -13,6 +13,16 @@ if !exists('g:ichimatsu_log_file')
   let g:ichimatsu_log_file = '/tmp/ichimatsu/ichimatsu.jsonl'
 endif
 
+" Redraw debounce time in milliseconds (default: 50ms)
+if !exists('g:ichimatsu_redraw_debounce')
+  let g:ichimatsu_redraw_debounce = 50
+endif
+
+" Redraw trigger threshold in lines (default: 5 lines)
+if !exists('g:ichimatsu_redraw_threshold')
+  let g:ichimatsu_redraw_threshold = 5
+endif
+
 " Commands
 command! IchimatsuEnable call ichimatsu#enable()
 command! IchimatsuDisable call ichimatsu#disable()

@@ -220,8 +220,8 @@ function! ichimatsu#_auto_redraw() abort
     call timer_stop(b:ichimatsu_redraw_timer)
   endif
   
-  " Debounce: wait 100ms after last movement
-  let b:ichimatsu_redraw_timer = timer_start(100, {-> ichimatsu#_do_redraw()})
+  " Debounce: wait 50ms after last movement
+  let b:ichimatsu_redraw_timer = timer_start(50, {-> ichimatsu#_do_redraw()})
 endfunction
 
 function! ichimatsu#_do_redraw() abort
@@ -237,7 +237,7 @@ function! ichimatsu#_do_redraw() abort
   endif
   
   let l:diff = abs(l:current_top - b:ichimatsu_last_top)
-  if l:diff >= 10
+  if l:diff >= 5
     let b:ichimatsu_last_top = l:current_top
     call ichimatsu#redraw()
   endif
@@ -323,7 +323,10 @@ denops/
 ### 最適化手法
 
 1. **Virtual Scrolling**: 表示範囲のみメモリに読み込み
-2. **Debounced Auto-redraw**: スクロール中は再描画しない
+2. **Optimized Auto-redraw**: 
+   - デバウンス時間: 50ms（高速レスポンス）
+   - トリガー閾値: 5行（頻繁な更新）
+   - lazyredraw制御（フラッシュ軽減）
 3. **Line Offset Index**: ファイルオープン時に全行のバイトオフセットを記録
 
 ## ログシステム

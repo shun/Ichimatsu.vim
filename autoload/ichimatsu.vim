@@ -197,8 +197,9 @@ function! ichimatsu#_auto_redraw() abort
     call timer_stop(b:ichimatsu_redraw_timer)
   endif
   
-  " Debounce: wait 50ms after last movement
-  let b:ichimatsu_redraw_timer = timer_start(50, {-> ichimatsu#_do_redraw()})
+  " Debounce: wait for configured time after last movement
+  let l:debounce = get(g:, 'ichimatsu_redraw_debounce', 50)
+  let b:ichimatsu_redraw_timer = timer_start(l:debounce, {-> ichimatsu#_do_redraw()})
 endfunction
 
 function! ichimatsu#_do_redraw() abort
@@ -214,7 +215,8 @@ function! ichimatsu#_do_redraw() abort
   endif
   
   let l:diff = abs(l:current_top - b:ichimatsu_last_top)
-  if l:diff >= 5
+  let l:threshold = get(g:, 'ichimatsu_redraw_threshold', 5)
+  if l:diff >= l:threshold
     let b:ichimatsu_last_top = l:current_top
     call ichimatsu#redraw()
   endif
