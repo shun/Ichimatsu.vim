@@ -177,6 +177,8 @@ function! ichimatsu#redraw() abort
     setlocal modifiable
     call setline(l:start, l:lines)
     setlocal nomodifiable
+    let &lazyredraw = l:save_lazyredraw
+    redraw
     
     let b:ichimatsu_last_range = l:current_range
   catch
