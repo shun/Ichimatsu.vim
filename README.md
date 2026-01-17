@@ -101,6 +101,7 @@ Bob    25   Osaka
 ```vim
 " 設定（デフォルト値）
 let g:ichimatsu_config = {
+      \ 'log_file': '/tmp/ichimatsu/ichimatsu.jsonl',
       \ 'redraw_debounce': 50,
       \ 'redraw_threshold': 5,
       \ }
@@ -108,6 +109,9 @@ let g:ichimatsu_config = {
 
 **推奨設定**:
 ```vim
+" カスタムログファイル
+let g:ichimatsu_config = {'log_file': '~/.cache/ichimatsu.log'}
+
 " 高速レスポンス重視
 let g:ichimatsu_config = {'redraw_debounce': 30, 'redraw_threshold': 3}
 

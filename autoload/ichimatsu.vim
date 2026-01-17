@@ -12,9 +12,9 @@ function! ichimatsu#init() abort
   " Get config
   let l:config = {}
   
-  " Set log file if configured
-  if exists('g:ichimatsu_log_file')
-    let l:config.logFile = expand(g:ichimatsu_log_file)
+  " Set log file from config
+  if has_key(g:ichimatsu_config, 'log_file')
+    let l:config.logFile = expand(g:ichimatsu_config.log_file)
   endif
   
   " Initialize denops plugin

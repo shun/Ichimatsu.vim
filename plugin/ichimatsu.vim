@@ -8,18 +8,14 @@ let g:loaded_ichimatsu = 1
 let s:save_cpo = &cpo
 set cpo&vim
 
-" Default log file (can be overridden by user)
-if !exists('g:ichimatsu_log_file')
-  let g:ichimatsu_log_file = '/tmp/ichimatsu/ichimatsu.jsonl'
-endif
-
-" Redraw configuration (can be overridden by user)
+" Configuration (can be overridden by user)
 if !exists('g:ichimatsu_config')
   let g:ichimatsu_config = {}
 endif
 
 " Set default values if not specified
 let g:ichimatsu_config = extend({
+      \ 'log_file': '/tmp/ichimatsu/ichimatsu.jsonl',
       \ 'redraw_debounce': 50,
       \ 'redraw_threshold': 5,
       \ }, g:ichimatsu_config, 'keep')
