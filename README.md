@@ -99,17 +99,24 @@ Bob    25   Osaka
 スクロール時の再描画動作をカスタマイズできます：
 
 ```vim
-" デバウンス時間（ミリ秒、デフォルト: 50）
-let g:ichimatsu_redraw_debounce = 50
-
-" トリガー閾値（行数、デフォルト: 5）
-let g:ichimatsu_redraw_threshold = 5
+" 設定（デフォルト値）
+let g:ichimatsu_config = {
+      \ 'redraw_debounce': 50,
+      \ 'redraw_threshold': 5,
+      \ }
 ```
 
 **推奨設定**:
-- 高速レスポンス重視: `debounce=30, threshold=3`
-- バランス重視（デフォルト）: `debounce=50, threshold=5`
-- 安定性重視: `debounce=100, threshold=10`
+```vim
+" 高速レスポンス重視
+let g:ichimatsu_config = {'redraw_debounce': 30, 'redraw_threshold': 3}
+
+" バランス重視（デフォルト）
+let g:ichimatsu_config = {'redraw_debounce': 50, 'redraw_threshold': 5}
+
+" 安定性重視
+let g:ichimatsu_config = {'redraw_debounce': 100, 'redraw_threshold': 10}
+```
 
 ## アーキテクチャ
 
