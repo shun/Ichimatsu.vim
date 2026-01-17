@@ -103,6 +103,7 @@ function! ichimatsu#enable() abort
       autocmd CursorMoved <buffer> call ichimatsu#_auto_redraw()
     augroup END
     
+    let b:ichimatsu_last_range = [1, len(l:lines)]
     echo 'ichimatsu: CSV view enabled'
   catch
     let b:ichimatsu_enabled = v:false
@@ -150,29 +151,34 @@ function! ichimatsu#toggle() abort
   endif
 endfunction
 
-" Redraw CSV view
+" Redraw CSV view with differential updates
 function! ichimatsu#redraw() abort
   if !exists('b:ichimatsu_enabled') || !b:ichimatsu_enabled
     return
   endif
   
   let l:bufnr = bufnr('%')
-  
-  " Get window info BEFORE modifying buffer
   let l:topline = line('w0')
   let l:botline = line('w$')
+  let l:current_range = [l:topline, l:botline]
+  
+  " Check if range changed
+  if exists('b:ichimatsu_last_range') && b:ichimatsu_last_range == l:current_range
+    return
+  endif
   
   try
     let l:result = denops#request('ichimatsu', 'redrawRange', [l:bufnr, l:topline, l:botline])
     let l:lines = l:result.lines
     let l:start = l:result.startLine
     
+    let l:save_lazyredraw = &lazyredraw
+    set lazyredraw
     setlocal modifiable
-    
-    " Update only the visible range
     call setline(l:start, l:lines)
-    
     setlocal nomodifiable
+    
+    let b:ichimatsu_last_range = l:current_range
   catch
     echoerr 'ichimatsu: Failed to redraw - ' . v:exception
   endtry
@@ -189,8 +195,8 @@ function! ichimatsu#_auto_redraw() abort
     call timer_stop(b:ichimatsu_redraw_timer)
   endif
   
-  " Debounce: wait 100ms after last movement
-  let b:ichimatsu_redraw_timer = timer_start(100, {-> ichimatsu#_do_redraw()})
+  " Debounce: wait 50ms after last movement
+  let b:ichimatsu_redraw_timer = timer_start(50, {-> ichimatsu#_do_redraw()})
 endfunction
 
 function! ichimatsu#_do_redraw() abort
@@ -206,7 +212,7 @@ function! ichimatsu#_do_redraw() abort
   endif
   
   let l:diff = abs(l:current_top - b:ichimatsu_last_top)
-  if l:diff >= 10
+  if l:diff >= 5
     let b:ichimatsu_last_top = l:current_top
     call ichimatsu#redraw()
   endif

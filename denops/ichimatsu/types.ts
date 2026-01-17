@@ -13,6 +13,7 @@ export type BufferState = {
   totalLines: number;
   encoding: string;
   lineOffsets: number[];
+  delimiter?: string;
 };
 
 // Parse options and results

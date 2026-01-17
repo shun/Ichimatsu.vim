@@ -4,8 +4,34 @@ import type { Denops, Entrypoint } from "@denops/std";
 import { closeFile, getVisibleLines, openFile } from "./buffer.ts";
 import { parse } from "./parser.ts";
 import { renderTable } from "./renderer.ts";
-import type { BufferState } from "./types.ts";
+import type { BufferState, CsvData } from "./types.ts";
 import * as logger from "./logger.ts";
+import { createCache, cacheGet, cacheSet, createRangeKey } from "./cache.ts";
+
+const parseCache = createCache<{ data: CsvData; delimiter: string }>(200, 300000);
+
+async function prefetchRange(
+  state: BufferState,
+  startLine: number,
+  endLine: number,
+  delimiter: string,
+): Promise<void> {
+  const key = createRangeKey(startLine, endLine, delimiter);
+  if (cacheGet(parseCache, key)) return;
+
+  try {
+    const result = await getVisibleLines(state, {
+      topline: startLine,
+      botline: endLine,
+      height: endLine - startLine + 1,
+    });
+    const parseResult = parse(result.lines, { delimiter });
+    cacheSet(parseCache, key, { data: parseResult.data, delimiter });
+    logger.debug("Prefetched range", { startLine, endLine });
+  } catch (e) {
+    logger.debug("Prefetch failed", { error: String(e) });
+  }
+}
 
 // State management
 const bufferStates = new Map<number, BufferState>();
@@ -76,11 +102,20 @@ export const main: Entrypoint = (denops: Denops) => {
           warnings: parseResult.warnings,
         });
 
+        state.delimiter = parseResult.delimiter;
+        bufferStates.set(bufNum, state);
+
         const renderResult = renderTable(parseResult.data);
         logger.debug("Rendered table", {
           lines: renderResult.lines.length,
           columnWidths: renderResult.columnWidths,
         });
+
+        const prefetchSize = 100;
+        Promise.all([
+          prefetchRange(state, Math.max(1, topline - prefetchSize), topline - 1, parseResult.delimiter),
+          prefetchRange(state, botline + 1, Math.min(state.totalLines, botline + prefetchSize), parseResult.delimiter),
+        ]).catch(() => {});
 
         logger.info("CSV view enabled successfully");
         return {
@@ -169,16 +204,23 @@ export const main: Entrypoint = (denops: Denops) => {
       const top = topline as number;
       const bot = botline as number;
 
-      logger.debug("Redraw range", {
-        bufnr: bufNum,
-        topline: top,
-        botline: bot,
-      });
-
       const state = bufferStates.get(bufNum);
-
       if (!state) {
         throw new Error("CSV view not enabled for this buffer");
+      }
+
+      const delimiter = state.delimiter || ",";
+      const key = createRangeKey(top, bot, delimiter);
+      const cached = cacheGet(parseCache, key);
+
+      if (cached) {
+        const renderResult = renderTable(cached.data);
+        const prefetchSize = 100;
+        Promise.all([
+          prefetchRange(state, Math.max(1, top - prefetchSize), top - 1, delimiter),
+          prefetchRange(state, bot + 1, Math.min(state.totalLines, bot + prefetchSize), delimiter),
+        ]).catch(() => {});
+        return { lines: renderResult.lines, startLine: top };
       }
 
       const result = await getVisibleLines(state, {
@@ -187,15 +229,17 @@ export const main: Entrypoint = (denops: Denops) => {
         height: bot - top + 1,
       });
 
-      logger.debug("Read lines for range", { count: result.lines.length });
-
-      const parseResult = parse(result.lines);
+      const parseResult = parse(result.lines, { delimiter });
+      cacheSet(parseCache, key, { data: parseResult.data, delimiter: parseResult.delimiter });
       const renderResult = renderTable(parseResult.data);
 
-      return {
-        lines: renderResult.lines,
-        startLine: top,
-      };
+      const prefetchSize = 100;
+      Promise.all([
+        prefetchRange(state, Math.max(1, top - prefetchSize), top - 1, parseResult.delimiter),
+        prefetchRange(state, bot + 1, Math.min(state.totalLines, bot + prefetchSize), parseResult.delimiter),
+      ]).catch(() => {});
+
+      return { lines: renderResult.lines, startLine: top };
     },
 
     /**
